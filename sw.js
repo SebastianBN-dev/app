@@ -1,5 +1,5 @@
 // Caches the app itself so it opens without signal. Data calls to Google are never cached.
-const VERSION = 'recovery-v1';
+const VERSION = 'recovery-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

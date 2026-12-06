@@ -57,7 +57,8 @@
   .q-title { font-weight: 600; }
   .q-weight { font-size: 12px; color: var(--muted); }
   .q-hint { font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
-  .scale { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  .scale { display: grid; grid-template-columns: repeat(var(--n, 10), 1fr); gap: 4px; }
+  .scale.five button { height: 48px; font-size: 18px; }
   .scale button { background: var(--card2); border-radius: 8px; height: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .scale button.sel { background: var(--accent); color: #0d1420; }
   .scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
@@ -91,6 +92,37 @@
   .err-box { background: rgba(224,96,90,.15); color: #ffb3ad; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
   .hidden { display: none !important; }
   a { color: var(--accent); }
+  /* training */
+  .anchors { list-style: none; margin: 10px 0 0; padding: 0; }
+  .anchors li { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .anchors li b { color: var(--text); width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+  .anchors li.sel { background: var(--card2); color: var(--text); }
+  .anchors li.sel b { color: var(--accent); }
+  .rpe-desc { font-size: 13px; color: var(--accent); min-height: 18px; margin-top: 8px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chips button { background: var(--card2); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+  .chips button.sel { background: var(--accent); color: #0d1420; }
+  input[type=date], input[type=number] { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%; }
+  input[type=date] { color-scheme: dark; }
+  .secondary { width: 100%; background: var(--card2); font-weight: 700; padding: 14px; border-radius: 12px; margin-top: 10px; }
+  /* history chart */
+  :root { --s1: #338ced; --s2: #e76624; --grid: #2c3441; }
+  #histCard { position: relative; }
+  .chips button[aria-pressed="true"] { background: var(--accent); color: #0d1420; }
+  .axis-titles { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .panel { margin-top: 10px; }
+  .panel-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+  svg.hchart { width: 100%; height: 220px; display: block; touch-action: pan-y; }
+  #hCustom input { flex: 1; min-width: 0; }
+  .tip { position: absolute; background: #0f1319; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; pointer-events: none; min-width: 150px; z-index: 2; }
+  .tip .t-date { color: var(--muted); margin-bottom: 4px; }
+  .tip .t-row { display: flex; align-items: center; gap: 8px; }
+  .tip .t-row b { font-variant-numeric: tabular-nums; min-width: 34px; }
+  .tip .t-row span { color: var(--muted); }
+  .tip .t-sec { margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
   .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: var(--card2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; font-size: 14px;
     opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90%; }
@@ -160,11 +192,54 @@
       </div>
     </section>
 
-    <!-- Trend -->
-    <section class="card">
-      <h2>Last 30 days</h2>
-      <svg class="chart" id="chart" viewBox="0 0 320 130" preserveAspectRatio="none"></svg>
-      <div class="small muted" style="margin-top:6px">Bars: daily score. Line: 7-day average. Dashed: green and red limits.</div>
+    <!-- Training -->
+    <section class="card" id="trainCard">
+      <h2>Training load (RPE × hours)</h2>
+      <div class="tiles" style="margin-top:0">
+        <div class="tile"><div class="v" id="load7">–</div><div class="l" id="load7n">7-day load</div></div>
+        <div class="tile"><div class="v" id="load30">–</div><div class="l" id="load30n">28-day weekly average</div></div>
+      </div>
+      <button class="secondary" id="btnTrain">+ Log training session</button>
+      <div id="trainForm" class="hidden">
+        <label for="tDate">Date</label>
+        <input type="date" id="tDate">
+        <div class="q">
+          <div class="q-top"><span class="q-title">RPE</span><span class="q-weight" id="tRpeVal"></span></div>
+          <div class="q-hint">How hard was the session overall?</div>
+          <div class="scale" id="tRpe"></div>
+          <ul class="anchors" id="tAnchors"></ul>
+          <div class="rpe-desc" id="tRpeDesc"></div>
+        </div>
+        <label for="tMin">Duration (minutes)</label>
+        <input type="number" id="tMin" inputmode="numeric" min="1" max="600" placeholder="e.g. 90">
+        <div class="chips" id="tChips"></div>
+        <textarea id="tNote" placeholder="Note (optional): what you did" rows="2"></textarea>
+        <div class="live"><span class="muted">Session load</span><span class="v" id="tLoad">–</span></div>
+        <button class="primary" id="btnTrainSave" disabled>Save session</button>
+        <button class="ghost" id="btnTrainCancel">Cancel</button>
+      </div>
+      <ul class="hist" id="tHist" style="margin-top:10px"></ul>
+    </section>
+
+    <!-- History chart -->
+    <section class="card" id="histCard">
+      <h2>History</h2>
+      <div class="chips" id="hRange" style="margin-top:0">
+        <button type="button" data-r="1m">1M</button><button type="button" data-r="3m">3M</button>
+        <button type="button" data-r="6m">6M</button><button type="button" data-r="1y">1Y</button>
+        <button type="button" data-r="all">All</button><button type="button" data-r="custom">Custom</button>
+      </div>
+      <div class="row hidden" id="hCustom" style="margin-top:8px">
+        <input type="date" id="hFrom" aria-label="From"><span class="muted">to</span><input type="date" id="hTo" aria-label="To">
+      </div>
+      <div class="chips"><button type="button" id="hRec" aria-pressed="false">+ Show recovery</button></div>
+      <div class="legend" id="hLegend"></div>
+      <div class="panel">
+        <div class="axis-titles"><span>Load (RPE × h)</span><span id="hAxisR">Recovery (1–10)</span></div>
+        <svg class="hchart" id="hChart"></svg>
+      </div>
+      <div class="tip hidden" id="hTip"></div>
+      <div class="small muted" id="hNote" style="margin-top:6px"></div>
     </section>
 
     <!-- History -->
@@ -180,7 +255,7 @@
 <script>
 (() => {
   // ---------- storage ----------
-  const K = { cfg: 'rc.cfg', cache: 'rc.cache', outbox: 'rc.outbox' };
+  const K = { cfg: 'rc.cfg', cache: 'rc.cache', outbox: 'rc.outbox', train: 'rc.train' };
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -188,13 +263,15 @@
   let cfg = load(K.cfg, null);
   let cache = load(K.cache, { entries: [], settings: DEFAULT_SETTINGS });
   let outbox = load(K.outbox, []);
+  let trainBox = load(K.train, []);
+  if (!cache.sessions) cache.sessions = [];
   let syncing = false;
 
   const QUESTIONS = [
-    { key: 'sleep', title: 'Sleep', hint: 'Quality and duration of last night’s sleep', lo: 'awful', hi: 'perfect' },
-    { key: 'stress', title: 'Stress', hint: 'Stress level during the day', lo: 'calm', hi: 'very stressed' },
-    { key: 'body', title: 'Body feel', hint: 'Soreness, fingers, skin, niggles', lo: 'wrecked', hi: 'fresh' },
-    { key: 'motivation', title: 'Motivation and energy', hint: 'Psyche and general energy', lo: 'none', hi: 'psyched' },
+    { key: 'sleep', max: 10, title: 'Sleep', hint: 'Quality and duration of last night’s sleep', lo: 'awful', hi: 'perfect' },
+    { key: 'stress', max: 5, title: 'Stress', hint: 'Stress level during the day', lo: 'very stressed', hi: 'rested' },
+    { key: 'body', max: 5, title: 'Body feel', hint: 'Soreness, fingers, skin, niggles', lo: 'wrecked', hi: 'fresh' },
+    { key: 'motivation', max: 5, title: 'Motivation and energy', hint: 'Psyche and general energy', lo: 'none', hi: 'psyched' },
   ];
   let draft = {};
 
@@ -212,7 +289,8 @@
   function scoreOf(e) {
     if (e.status !== 'logged') return null;
     const w = S().weights;
-    return w.sleep * e.sleep + w.stress * (11 - e.stress) + w.body * e.body + w.motivation * e.motivation;
+    const x = v => 1 + (v - 1) * 2.25; // stretch a 1-5 rating to 1-10
+    return w.sleep * e.sleep + w.stress * x(e.stress) + w.body * x(e.body) + w.motivation * x(e.motivation);
   }
   function allEntries() {
     const map = new Map();
@@ -255,8 +333,8 @@
       <div class="q">
         <div class="q-top"><span class="q-title">${q.title}</span><span class="q-weight">${Math.round(w[q.key] * 100)}%</span></div>
         <div class="q-hint">${q.hint}</div>
-        <div class="scale" data-key="${q.key}">${Array.from({ length: 10 }, (_, i) => `<button type="button" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>
-        <div class="scale-ends"><span>1 = ${q.lo}</span><span>10 = ${q.hi}</span></div>
+        <div class="scale${q.max === 5 ? ' five' : ''}" style="--n:${q.max}" data-key="${q.key}">${Array.from({ length: q.max }, (_, i) => `<button type="button" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>
+        <div class="scale-ends"><span>1 = ${q.lo}</span><span>${q.max} = ${q.hi}</span></div>
       </div>`).join('');
     document.querySelectorAll('.scale').forEach(el => el.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
@@ -308,7 +386,8 @@
     $('avg7').innerHTML = f1(r7.avg) + pip(r7.avg); $('avg7n').textContent = `7-day average · ${r7.n} days`;
     $('avg30').innerHTML = f1(r30.avg) + pip(r30.avg); $('avg30n').textContent = `30-day average · ${r30.n} days`;
 
-    renderChart(es, today);
+    renderHistory();
+    renderTraining(today);
 
     // history
     const recent = es.slice(-14).reverse();
@@ -317,38 +396,309 @@
         <div>
           <div class="d">${fmtDay(e.date)} ${e.pending ? '<span class="tag pending-tag">not synced</span>' : ''}</div>
           <div class="parts">${e.status === 'logged'
-            ? `Sleep ${e.sleep} · Stress ${e.stress} · Body ${e.body} · Motivation ${e.motivation}`
-            : 'Missed'}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
+            ? `Sleep ${e.sleep}/10 · Stress ${e.stress}/5 · Body ${e.body}/5 · Motivation ${e.motivation}/5`
+            : 'Missed'}${dayLoad(e.date) ? ' · Load ' + fmtLoad(dayLoad(e.date)) : ''}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
         </div>
         ${e.status === 'logged' ? `<div class="s" style="color:var(--${bandOf(e.score).cls === 'none' ? 'text' : bandOf(e.score).cls})">${f1(e.score)}</div>` : '<span class="tag">missed</span>'}
       </li>`).join('') : '<li class="muted small">No entries yet.</li>';
   }
 
-  function renderChart(es, today) {
-    const W = 320, H = 130, top = 6, bottom = 18, n = 30;
-    const y = v => top + (H - top - bottom) * (1 - (v - 1) / 9);
-    const byDate = new Map(es.map(e => [e.date, e]));
-    const bw = W / n;
-    let bars = '', pts = [], labels = '';
-    for (let i = 0; i < n; i++) {
-      const d = addDays(today, i - (n - 1)), e = byDate.get(d), x = i * bw;
-      if (e && e.status === 'logged' && e.score != null) {
-        const c = bandOf(e.score).cls;
-        bars += `<rect x="${x + 1.5}" y="${y(e.score)}" width="${bw - 3}" height="${H - bottom - y(e.score)}" rx="2" fill="var(--${c})" opacity="${e.pending ? .5 : .85}"/>`;
-      } else if (e && e.status === 'missed') {
-        bars += `<text x="${x + bw / 2}" y="${H - bottom - 3}" font-size="8" text-anchor="middle" fill="var(--muted)">×</text>`;
-      }
-      const r = rolling(es, d, 7);
-      if (r.avg != null) pts.push(`${x + bw / 2},${y(r.avg)}`);
-      if (i % 7 === 2 || i === n - 1) labels += `<text x="${i === n - 1 ? W - 1 : x + bw / 2}" y="${H - 4}" font-size="8" text-anchor="${i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${i === n - 1 ? 'today' : fmtDay(d).replace(/^\w+ /, '')}</text>`;
+  // ---------- history chart ----------
+  // One chart. Training load uses the left axis; recovery (optional) uses its own axis on the right.
+  const hState = load('rc.hist', { range: '1y', from: '', to: '', rec: false });
+  let hData = null;
+  const fmtLoad = v => v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1);
+
+  function hRangeDates() {
+    const today = todayISO();
+    if (hState.range === 'custom' && hState.from && hState.to && hState.from <= hState.to) return [hState.from, hState.to];
+    if (hState.range === 'all') {
+      const firsts = [allEntries()[0], allSessions()[0]].filter(Boolean).map(x => x.date).sort();
+      return [firsts.length ? (firsts[0] < today ? firsts[0] : addDays(today, -6)) : addDays(today, -29), today];
     }
-    const g = S().green, a = S().redMax;
-    const guide = (v, c) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${c})" stroke-dasharray="3 3" stroke-width="1" opacity=".7"/>`;
-    $('chart').innerHTML = guide(g, 'green') + guide(a, 'red') + bars +
-      (pts.length > 1 ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round"/>` : '') + labels;
+    const back = { '1m': 30, '3m': 91, '6m': 182, '1y': 365 }[hState.range] || 365;
+    return [addDays(today, -(back - 1)), today];
   }
 
+  // Top of the left axis, chosen so its quarters are round numbers (they share gridlines with recovery 0/2.5/5/7.5/10).
+  function niceTop(v) {
+    if (!(v > 0)) return 10;
+    const q = v / 4, p = Math.pow(10, Math.floor(Math.log10(q)));
+    for (const m of [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10]) if (m * p >= q) return 4 * m * p;
+    return 40 * p;
+  }
+
+  // Smooth curve that never overshoots the data (monotone cubic).
+  function smoothPath(pts) {
+    const n = pts.length;
+    if (n < 2) return '';
+    const dx = [], m = [], t = [];
+    for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; m[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }
+    t[0] = m[0]; t[n - 1] = m[n - 2];
+    for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+      if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+      const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+      if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+    }
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const h = dx[i] / 3;
+      d += `C${(pts[i][0] + h).toFixed(1)},${(pts[i][1] + t[i] * h).toFixed(1)} ${(pts[i + 1][0] - h).toFixed(1)},${(pts[i + 1][1] - t[i + 1] * h).toFixed(1)} ${pts[i + 1][0].toFixed(1)},${pts[i + 1][1].toFixed(1)}`;
+    }
+    return d;
+  }
+
+  function buildHistoryData() {
+    const [from, to] = hRangeDates();
+    const days = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+    const loads = dailyLoads();
+    const es = allEntries();
+    const firstLoad = [...loads.keys()].sort()[0];
+    return {
+      from, to, days,
+      // nothing is drawn before your first session / first check-in
+      acute: days.map(d => firstLoad && d >= firstLoad ? acuteLoad(d, loads) : null),
+      chronic: days.map(d => firstLoad && d >= firstLoad ? chronicLoad(d, loads) : null),
+      rec7: days.map(d => rolling(es, d, 7).avg),
+      rec30: days.map(d => rolling(es, d, 30).avg),
+    };
+  }
+
+  // Short period = solid line, long period = dashed line. Blue = training, orange = recovery.
+  const LEGEND = {
+    short: c => `<svg width="24" height="10"><path d="M1 7 C 8 1, 15 9, 23 3" fill="none" stroke="var(${c})" stroke-width="2.5"/></svg>`,
+    long: c => `<svg width="24" height="10"><path d="M1 7 C 8 1, 15 9, 23 3" fill="none" stroke="var(${c})" stroke-width="2.5" stroke-dasharray="5 3"/></svg>`,
+  };
+
+  function drawHistory() {
+    const svg = $('hChart'), D = hData, rec = hState.rec;
+    const W = svg.clientWidth || 340, H = svg.clientHeight || 220;
+    const P = { l: 34, r: rec ? 30 : 10, t: 10, b: 20 };
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const n = D.days.length, iw = W - P.l - P.r, ih = H - P.t - P.b;
+    const x = i => P.l + (n > 1 ? i * iw / (n - 1) : iw / 2);
+    const top = niceTop(Math.max(0, ...D.acute.filter(v => v != null), ...D.chronic.filter(v => v != null)));
+    const yL = v => P.t + ih * (1 - v / top);      // left: training load 0..top
+    const yR = v => P.t + ih * (1 - v / 10);       // right: recovery 0..10
+    let g = '', over = '';
+    // shared gridlines at quarters; left labels = load, right labels = recovery
+    for (let k = 0; k <= 4; k++) {
+      const yy = P.t + ih * (1 - k / 4);
+      g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`;
+      g += `<text x="${P.l - 6}" y="${yy + 3.5}" font-size="10" text-anchor="end" fill="var(--muted)">${+(top * k / 4).toFixed(2)}</text>`;
+      if (rec) g += `<text x="${W - P.r + 6}" y="${yy + 3.5}" font-size="10" text-anchor="start" fill="var(--muted)">${k * 2.5}</text>`;
+    }
+    if (rec) for (const r of [{ v: S().green, label: 'green ' + S().green }, { v: S().redMax, label: 'red ' + S().redMax }]) {
+      g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yR(r.v)}" y2="${yR(r.v)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 4" opacity=".6"/>`;
+      over += `<text x="${W - P.r - 2}" y="${yR(r.v) - 3}" font-size="9" text-anchor="end" fill="var(--muted)" stroke="var(--card)" stroke-width="3" paint-order="stroke">${r.label}</text>`;
+    }
+    // x labels
+    const monthly = n > 75;
+    let lastLabelX = -99;
+    D.days.forEach((d, i) => {
+      const [yy, mm, dd] = d.split('-').map(Number);
+      const want = monthly ? dd === 1 : (n <= 35 ? (i % 7 === 0) : (dd === 1 || dd === 15));
+      if (!want) return;
+      const xi = x(i);
+      if (xi - lastLabelX < 34 || xi > W - P.r - 12) return;
+      lastLabelX = xi;
+      const label = monthly
+        ? new Date(yy, mm - 1, 1).toLocaleDateString('en-GB', { month: 'short' }) + (mm === 1 ? ` ’${String(yy).slice(2)}` : '')
+        : new Date(yy, mm - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      g += `<text x="${xi}" y="${H - 5}" font-size="10" text-anchor="middle" fill="var(--muted)">${label}</text>`;
+    });
+    const curve = (vals, y, color, dashed) => {
+      let s = '', seg = [];
+      const flush = () => { if (seg.length > 1) s += `<path d="${smoothPath(seg)}" fill="none" stroke="var(${color})" stroke-width="2.5" stroke-linecap="round"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`; seg = []; };
+      vals.forEach((v, i) => { if (v == null) flush(); else seg.push([x(i), y(v)]); });
+      flush();
+      return s;
+    };
+    // recovery underneath, training on top
+    if (rec) g += curve(D.rec30, yR, '--s2', true) + curve(D.rec7, yR, '--s2', false);
+    g += curve(D.chronic, yL, '--s1', true) + curve(D.acute, yL, '--s1', false);
+    g += over;
+    g += `<line class="xh" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="var(--text)" stroke-width="1" opacity="0"/>`;
+    g += ['s1', 's1', 's2', 's2'].map((c, k) => `<circle class="xd" data-k="${k}" r="5" fill="var(--${c})" stroke="var(--text)" stroke-width="1.5" opacity="0"/>`).join('');
+    svg.innerHTML = g;
+    svg._geom = { x, n, iw, W, P, ys: [yL, yL, yR, yR] };
+  }
+
+  function renderHistory() {
+    if (!$('histCard')) return;
+    hData = buildHistoryData();
+    const D = hData;
+    $('hRange').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.r === hState.range));
+    $('hCustom').classList.toggle('hidden', hState.range !== 'custom');
+    $('hFrom').value = D.from; $('hTo').value = D.to; $('hFrom').max = $('hTo').max = todayISO();
+    $('hRec').setAttribute('aria-pressed', String(hState.rec));
+    $('hRec').textContent = hState.rec ? '✓ Recovery shown' : '+ Show recovery';
+    $('hAxisR').classList.toggle('hidden', !hState.rec);
+    $('hLegend').innerHTML =
+      `<span>${LEGEND.short('--s1')}7-day load</span><span>${LEGEND.long('--s1')}28-day weekly avg</span>` +
+      (hState.rec ? `<span>${LEGEND.short('--s2')}Recovery 7-day avg</span><span>${LEGEND.long('--s2')}Recovery 30-day avg</span>` : '');
+    drawHistory();
+    const fy = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+    const loadsAll = dailyLoads(), es = allEntries();
+    const nTrain = D.days.filter(d => loadsAll.has(d)).length, nRec = es.filter(e => e.status === 'logged' && e.date >= D.from && e.date <= D.to).length;
+    $('hNote').textContent = `${fy(D.from)} – ${fy(D.to)} · ${nTrain} training day${nTrain === 1 ? '' : 's'}` +
+      (hState.rec ? ` · ${nRec} check-in${nRec === 1 ? '' : 's'}` : '') + '. Training: days without a session count as 0. Recovery: days without a check-in are left out.';
+    hideTip();
+  }
+
+  function hideTip() {
+    $('hTip').classList.add('hidden');
+    document.querySelectorAll('#hChart .xh, #hChart .xd').forEach(el => el.setAttribute('opacity', 0));
+  }
+  function showTipAt(svg, clientX) {
+    const G = svg._geom; if (!G || !hData) return;
+    const rect = svg.getBoundingClientRect();
+    const px = (clientX - rect.left) * (G.W / rect.width);
+    const i = Math.max(0, Math.min(G.n - 1, Math.round((px - G.P.l) / (G.iw / Math.max(1, G.n - 1)))));
+    const xi = G.x(i);
+    const xh = svg.querySelector('.xh'); xh.setAttribute('x1', xi); xh.setAttribute('x2', xi); xh.setAttribute('opacity', .5);
+    const vals = [hData.acute[i], hData.chronic[i], hState.rec ? hData.rec7[i] : null, hState.rec ? hData.rec30[i] : null];
+    svg.querySelectorAll('.xd').forEach(c => {
+      const k = Number(c.dataset.k), v = vals[k];
+      if (v == null) c.setAttribute('opacity', 0); else { c.setAttribute('cx', xi); c.setAttribute('cy', G.ys[k](v)); c.setAttribute('opacity', 1); }
+    });
+    // tooltip: built with textContent
+    const tip = $('hTip'); tip.textContent = '';
+    const add = (cls, text) => { const el = document.createElement('div'); el.className = cls; el.textContent = text; tip.appendChild(el); return el; };
+    const row = (color, value, label, dashed) => {
+      const r = add('t-row', '');
+      r.innerHTML = `<svg width="14" height="4"><line x1="0" y1="2" x2="14" y2="2" stroke="${color}" stroke-width="3"${dashed ? ' stroke-dasharray="4 2"' : ''}/></svg>`;
+      const b = document.createElement('b'); b.textContent = value; r.appendChild(b);
+      const s = document.createElement('span'); s.textContent = label; r.appendChild(s);
+    };
+    add('t-date', fmtDay(hData.days[i], true) + ' ' + hData.days[i].slice(0, 4));
+    add('t-sec', 'Training load (RPE × h)');
+    row('var(--s1)', fmtLoad(hData.acute[i]), '7-day load');
+    row('var(--s1)', fmtLoad(hData.chronic[i]), '28-day weekly avg', true);
+    if (hState.rec) {
+      add('t-sec', 'Recovery (1–10)');
+      row('var(--s2)', hData.rec7[i] == null ? '–' : hData.rec7[i].toFixed(1), '7-day avg');
+      row('var(--s2)', hData.rec30[i] == null ? '–' : hData.rec30[i].toFixed(1), '30-day avg', true);
+    }
+    tip.classList.remove('hidden');
+    const card = $('histCard').getBoundingClientRect();
+    const cx = clientX - card.left, tw = tip.offsetWidth;
+    tip.style.left = Math.max(8, Math.min(card.width - tw - 8, cx < card.width / 2 ? cx + 14 : cx - tw - 14)) + 'px';
+    tip.style.top = (rect.top - card.top + 4) + 'px';
+  }
+
+  function wireHistory() {
+    $('hRange').addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      hState.range = b.dataset.r;
+      if (hState.range === 'custom' && !hState.from) { const [f, t] = [addDays(todayISO(), -89), todayISO()]; hState.from = f; hState.to = t; }
+      save('rc.hist', hState); renderHistory();
+    });
+    const onDate = () => {
+      let f = $('hFrom').value, t = $('hTo').value;
+      if (!f || !t) return;
+      if (f > t) [f, t] = [t, f];
+      hState.from = f; hState.to = t; hState.range = 'custom'; save('rc.hist', hState); renderHistory();
+    };
+    $('hFrom').addEventListener('change', onDate); $('hTo').addEventListener('change', onDate);
+    $('hRec').addEventListener('click', () => { hState.rec = !hState.rec; save('rc.hist', hState); renderHistory(); });
+    for (const id of ['hChart']) {
+      const svg = $(id);
+      svg.addEventListener('pointermove', ev => showTipAt(svg, ev.clientX));
+      svg.addEventListener('pointerdown', ev => showTipAt(svg, ev.clientX));
+      svg.addEventListener('pointerleave', ev => { if (ev.pointerType === 'mouse') hideTip(); });
+    }
+    document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.hchart')) hideTip(); });
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(renderHistory, 150); });
+  }
   const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- training ----------
+  const ANCHORS = { 10: 'Testing and limit single moves', 9: 'Projecting', 7: 'Flash level', 5: 'Bouldering mileage (minimal pump)', 3: 'No pump at all' };
+  const DURATIONS = [45, 60, 90, 120, 150];
+  let tDraft = {};
+  function allSessions() {
+    const ids = new Set(cache.sessions.map(x => x.id));
+    return cache.sessions.map(x => ({ ...x, pending: false }))
+      .concat(trainBox.filter(x => !ids.has(x.id)).map(x => ({ ...x, load: x.rpe * x.minutes / 60, pending: true })))
+      .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+  function dayLoad(date) { return allSessions().filter(x => x.date === date).reduce((s, x) => s + x.load, 0); }
+  function loadIn(endIso, days) {
+    const start = addDays(endIso, -days);
+    const xs = allSessions().filter(x => x.date > start && x.date <= endIso);
+    return { load: xs.reduce((s, x) => s + x.load, 0), n: xs.length, min: xs.reduce((s, x) => s + x.minutes, 0) };
+  }
+  // Training load per day (sessions on the same day added together).
+  function dailyLoads() {
+    const m = new Map();
+    for (const x of allSessions()) m.set(x.date, (m.get(x.date) || 0) + x.load);
+    return m;
+  }
+  // Total load in (end - days, end]. Days without training count as 0.
+  function loadSum(endIso, days, loads) {
+    loads = loads || dailyLoads();
+    const start = addDays(endIso, -days);
+    let sum = 0, n = 0;
+    for (const [d, v] of loads) if (d > start && d <= endIso) { sum += v; n++; }
+    return { sum, n };
+  }
+  // 7-day load = total of the last 7 days. 28-day load = total of the last 28 days / 4 (your average week).
+  const acuteLoad = (d, loads) => loadSum(d, 7, loads).sum;
+  const chronicLoad = (d, loads) => loadSum(d, 28, loads).sum / 4;
+  const fmtH = m => (Math.round(m / 60 * 100) / 100).toString();
+  function rpeText(v) {
+    if (!v) return '';
+    if (ANCHORS[v]) return `RPE ${v}: ${ANCHORS[v]}`;
+    const keys = Object.keys(ANCHORS).map(Number).sort((a, b) => a - b);
+    const lo = keys.filter(k => k < v).pop(), hi = keys.find(k => k > v);
+    if (lo && hi) return `RPE ${v}: between ${ANCHORS[lo].toLowerCase()} (${lo}) and ${ANCHORS[hi].toLowerCase()} (${hi})`;
+    return `RPE ${v}: easier than ${ANCHORS[hi].toLowerCase()}`;
+  }
+  function buildTrainForm() {
+    $('tRpe').innerHTML = Array.from({ length: 10 }, (_, i) => `<button type="button" data-v="${i + 1}">${i + 1}</button>`).join('');
+    $('tAnchors').innerHTML = Object.keys(ANCHORS).map(Number).sort((a, b) => b - a)
+      .map(k => `<li data-v="${k}"><b>${k}</b><span>${ANCHORS[k]}</span></li>`).join('');
+    $('tChips').innerHTML = DURATIONS.map(m => `<button type="button" data-m="${m}">${m >= 60 ? (m / 60).toString().replace('.5', '½') + ' h' : m + ' min'}</button>`).join('');
+    $('tRpe').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) setRpe(Number(b.dataset.v)); });
+    $('tAnchors').addEventListener('click', ev => { const li = ev.target.closest('li'); if (li) setRpe(Number(li.dataset.v)); });
+    $('tChips').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { $('tMin').value = b.dataset.m; updateTrain(); } });
+    $('tMin').addEventListener('input', updateTrain);
+  }
+  function setRpe(v) { tDraft.rpe = v; updateTrain(); }
+  function updateTrain() {
+    const v = tDraft.rpe, m = Math.round(Number($('tMin').value));
+    $('tRpe').querySelectorAll('button').forEach(b => b.classList.toggle('sel', Number(b.dataset.v) === v));
+    $('tAnchors').querySelectorAll('li').forEach(li => li.classList.toggle('sel', Number(li.dataset.v) === v));
+    $('tChips').querySelectorAll('button').forEach(b => b.classList.toggle('sel', Number(b.dataset.m) === m));
+    $('tRpeVal').textContent = v ? `RPE ${v}` : '';
+    $('tRpeDesc').textContent = ANCHORS[v] ? '' : rpeText(v);
+    const ok = v && m >= 1 && m <= 600 && $('tDate').value && $('tDate').value <= todayISO();
+    $('tLoad').textContent = v && m > 0 ? `${v} × ${fmtH(m)} h = ${fmtLoad(v * m / 60)}` : '–';
+    $('btnTrainSave').disabled = !ok;
+  }
+  function openTrain(open) {
+    $('trainForm').classList.toggle('hidden', !open); $('btnTrain').classList.toggle('hidden', open);
+    if (open) { tDraft = {}; $('tDate').value = todayISO(); $('tDate').max = todayISO(); $('tMin').value = ''; $('tNote').value = ''; updateTrain(); }
+  }
+  function renderTraining(today) {
+    const loads = dailyLoads(), a7 = loadSum(today, 7, loads), a28 = loadSum(today, 28, loads);
+    $('load7').textContent = fmtLoad(a7.sum);
+    $('load7n').textContent = `7-day load · ${a7.n} training day${a7.n === 1 ? '' : 's'}`;
+    $('load30').textContent = fmtLoad(a28.sum / 4);
+    $('load30n').textContent = `28-day weekly average · ${a28.n} training day${a28.n === 1 ? '' : 's'}`;
+    const recent = allSessions().slice(-5).reverse();
+    $('tHist').innerHTML = recent.map(x => `
+      <li>
+        <div>
+          <div class="d">${fmtDay(x.date)} ${x.pending ? '<span class="tag pending-tag">not synced</span>' : ''}</div>
+          <div class="parts">RPE ${x.rpe} · ${fmtH(x.minutes)} h${x.note ? ' · ' + escapeHtml(x.note) : ''}</div>
+        </div>
+        <div class="s">${fmtLoad(x.load)}</div>
+      </li>`).join('');
+  }
 
   // ---------- network ----------
   async function api(method, payload) {
@@ -364,20 +714,23 @@
     return res.json();
   }
   function applyState(data) {
-    cache = { entries: data.entries || [], settings: data.settings || DEFAULT_SETTINGS };
+    cache = { entries: data.entries || [], sessions: data.sessions || [], settings: data.settings || DEFAULT_SETTINGS };
     save(K.cache, cache);
     // Drop queued days the sheet already has, or that can no longer be added after its last day.
     const last = cache.entries.length ? cache.entries[cache.entries.length - 1].date : '';
     outbox = outbox.filter(e => e.date > last);
     save(K.outbox, outbox);
+    const ids = new Set(cache.sessions.map(x => x.id));
+    trainBox = trainBox.filter(x => !ids.has(x.id));
+    save(K.train, trainBox);
   }
   async function sync() {
     if (!cfg || syncing) return;
     syncing = true; setSync('busy', 'Syncing');
     try {
       let data;
-      if (outbox.length) {
-        data = await api('POST', { action: 'log', entries: outbox });
+      if (outbox.length || trainBox.length) {
+        data = await api('POST', { action: 'sync', entries: outbox, sessions: trainBox });
         if (!data.ok) {
           // A rejected entry: refresh from the sheet so the app shows what the sheet holds.
           const fresh = await api('GET');
@@ -392,7 +745,7 @@
       setSync('ok', 'Synced');
       buildQuestions();
     } catch (err) {
-      if (err instanceof TypeError || !navigator.onLine) setSync('off', outbox.length ? `Offline · ${outbox.length} waiting` : 'Offline');
+      if (err instanceof TypeError || !navigator.onLine) setSync('off', (outbox.length + trainBox.length) ? `Offline · ${outbox.length + trainBox.length} waiting` : 'Offline');
       else { setSync('err', 'Sync error'); toast(err.message); }
     } finally {
       syncing = false; render();
@@ -458,8 +811,21 @@
   window.addEventListener('online', sync);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
 
+  $('btnTrain').addEventListener('click', () => openTrain(true));
+  $('btnTrainCancel').addEventListener('click', () => openTrain(false));
+  $('tDate').addEventListener('input', updateTrain);
+  $('btnTrainSave').addEventListener('click', () => {
+    const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)).replace(/-/g, '');
+    const sess = { id, date: $('tDate').value, rpe: tDraft.rpe, minutes: Math.round(Number($('tMin').value)), note: $('tNote').value.trim() };
+    trainBox.push(sess); save(K.train, trainBox);
+    openTrain(false); render(); sync();
+    toast(`Session saved: load ${fmtLoad(sess.rpe * sess.minutes / 60)}`);
+  });
+
   // ---------- start ----------
   buildQuestions();
+  buildTrainForm();
+  wireHistory();
   if (!cfg) showSetup(false); else { showApp(); render(); sync(); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();
