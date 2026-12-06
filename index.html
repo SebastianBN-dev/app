@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14181f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Recovery">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Recovery</title>
+<style>
+  :root {
+    --bg: #14181f; --card: #1d232d; --card2: #252c38; --line: #313a48;
+    --text: #eef1f5; --muted: #9aa5b5;
+    --green: #3fb47c; --amber: #e8a53a; --red: #e0605a; --accent: #6ea8ff;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 14px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px 12px; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: -.3px; }
+  .hdr-right { display: flex; align-items: center; gap: 10px; }
+  .sync { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--green); } .dot.busy { background: var(--accent); } .dot.err { background: var(--red); } .dot.off { background: var(--amber); }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  .icon-btn { background: var(--card); width: 36px; height: 36px; border-radius: 10px; font-size: 18px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  /* readiness */
+  .ready { display: flex; align-items: center; gap: 16px; }
+  .big { font-size: 56px; font-weight: 700; line-height: 1; letter-spacing: -2px; font-variant-numeric: tabular-nums; }
+  .band { display: inline-block; padding: 4px 10px; border-radius: 999px; font-weight: 600; font-size: 14px; color: #10141a; }
+  .band.green { background: var(--green); } .band.amber { background: var(--amber); } .band.red { background: var(--red); } .band.none { background: var(--card2); color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .tile { background: var(--card2); border-radius: 12px; padding: 10px 12px; }
+  .tile .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .l { font-size: 12px; color: var(--muted); }
+  .pip { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
+
+  /* check-in */
+  .ci-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ci-date { font-size: 20px; font-weight: 700; }
+  .ci-count { font-size: 13px; color: var(--amber); white-space: nowrap; }
+  .q { margin-top: 16px; }
+  .q-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .q-title { font-weight: 600; }
+  .q-weight { font-size: 12px; color: var(--muted); }
+  .q-hint { font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
+  .scale { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  .scale button { background: var(--card2); border-radius: 8px; height: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .scale button.sel { background: var(--accent); color: #0d1420; }
+  .scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 3px; }
+  textarea, input[type=text], input[type=url], input[type=password] {
+    width: 100%; background: var(--card2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; font: inherit; }
+  textarea { resize: vertical; min-height: 44px; margin-top: 16px; }
+  .live { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .live .v { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .primary { width: 100%; background: var(--accent); color: #0d1420; font-weight: 700; padding: 14px; border-radius: 12px; margin-top: 14px; }
+  .primary:disabled { opacity: .35; }
+  .ghost { width: 100%; background: transparent; color: var(--muted); padding: 12px; margin-top: 6px; text-decoration: underline; }
+  .done { display: flex; align-items: center; gap: 12px; }
+  .done .tick { width: 40px; height: 40px; border-radius: 50%; background: var(--green); color: #10141a; display: grid; place-items: center; font-weight: 800; font-size: 20px; flex: none; }
+
+  /* chart */
+  svg.chart { width: 100%; height: 130px; display: block; }
+
+  /* history */
+  .hist { list-style: none; margin: 0; padding: 0; }
+  .hist li { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); gap: 10px; }
+  .hist li:first-child { border-top: 0; }
+  .hist .d { font-weight: 600; }
+  .hist .parts { font-size: 12px; color: var(--muted); }
+  .hist .s { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+  .tag { font-size: 12px; background: var(--card2); color: var(--muted); padding: 2px 8px; border-radius: 999px; }
+  .pending-tag { color: var(--amber); }
+
+  /* setup */
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  .err-box { background: rgba(224,96,90,.15); color: #ffb3ad; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
+  .hidden { display: none !important; }
+  a { color: var(--accent); }
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--card2); border: 1px solid var(--line); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90%; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Recovery</h1>
+    <div class="hdr-right">
+      <div class="sync" id="sync"><span class="dot" id="syncDot"></span><span id="syncText"></span></div>
+      <button class="icon-btn" id="btnSettings" aria-label="Settings">⚙︎</button>
+    </div>
+  </header>
+
+  <!-- Setup -->
+  <section id="setup" class="card hidden">
+    <h2>Connect to your sheet</h2>
+    <div class="small muted">Paste the Web app URL and the token from the Apps Script setup. They are saved only on this phone.</div>
+    <label for="inUrl">Web app URL</label>
+    <input type="url" id="inUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="inToken">Token</label>
+    <input type="password" id="inToken" placeholder="Token from the execution log" autocomplete="off">
+    <div id="setupErr" class="err-box hidden"></div>
+    <button class="primary" id="btnConnect">Connect</button>
+    <button class="ghost hidden" id="btnCancelSetup">Cancel</button>
+  </section>
+
+  <div id="app" class="hidden">
+    <!-- Check-in -->
+    <section id="checkin" class="card hidden">
+      <div class="ci-head">
+        <div>
+          <h2 id="ciLabel">Check-in</h2>
+          <div class="ci-date" id="ciDate"></div>
+        </div>
+        <div class="ci-count" id="ciCount"></div>
+      </div>
+      <div id="questions"></div>
+      <textarea id="note" placeholder="Note (optional): session, niggles, illness…" rows="2"></textarea>
+      <div class="live"><span class="muted">Day score</span><span class="v" id="liveScore">–</span></div>
+      <button class="primary" id="btnSave" disabled>Save</button>
+      <button class="ghost hidden" id="btnMissed">I can't remember this day: mark as missed</button>
+    </section>
+
+    <section id="doneCard" class="card hidden">
+      <div class="done">
+        <div class="tick">✓</div>
+        <div><div style="font-weight:700">Today is logged</div><div class="small muted" id="doneText"></div></div>
+      </div>
+    </section>
+
+    <!-- Readiness -->
+    <section class="card">
+      <h2>Readiness (2-day average)</h2>
+      <div class="ready">
+        <div class="big" id="avg2">–</div>
+        <div>
+          <div><span class="band none" id="band">No data yet</span></div>
+          <div class="small muted" id="avg2n" style="margin-top:6px"></div>
+        </div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="v" id="avg7">–</div><div class="l" id="avg7n">7-day average</div></div>
+        <div class="tile"><div class="v" id="avg30">–</div><div class="l" id="avg30n">30-day average</div></div>
+      </div>
+    </section>
+
+    <!-- Trend -->
+    <section class="card">
+      <h2>Last 30 days</h2>
+      <svg class="chart" id="chart" viewBox="0 0 320 130" preserveAspectRatio="none"></svg>
+      <div class="small muted" style="margin-top:6px">Bars: daily score. Line: 7-day average. Dashed: green and red limits.</div>
+    </section>
+
+    <!-- History -->
+    <section class="card">
+      <h2>Recent days</h2>
+      <ul class="hist" id="hist"></ul>
+      <div class="small muted" style="margin-top:10px">To correct an entry, edit it in the Log tab of your sheet.</div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  // ---------- storage ----------
+  const K = { cfg: 'rc.cfg', cache: 'rc.cache', outbox: 'rc.outbox' };
+  const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+  const DEFAULT_SETTINGS = { weights: { sleep: .4, stress: .2, body: .2, motivation: .2 }, green: 7.5, redMax: 6 };
+  let cfg = load(K.cfg, null);
+  let cache = load(K.cache, { entries: [], settings: DEFAULT_SETTINGS });
+  let outbox = load(K.outbox, []);
+  let syncing = false;
+
+  const QUESTIONS = [
+    { key: 'sleep', title: 'Sleep', hint: 'Quality and duration of last night’s sleep', lo: 'awful', hi: 'perfect' },
+    { key: 'stress', title: 'Stress', hint: 'Stress level during the day', lo: 'calm', hi: 'very stressed' },
+    { key: 'body', title: 'Body feel', hint: 'Soreness, fingers, skin, niggles', lo: 'wrecked', hi: 'fresh' },
+    { key: 'motivation', title: 'Motivation and energy', hint: 'Psyche and general energy', lo: 'none', hi: 'psyched' },
+  ];
+  let draft = {};
+
+  // ---------- dates (local calendar days as 'YYYY-MM-DD') ----------
+  const pad = n => String(n).padStart(2, '0');
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
+  const fmtDay = (iso, long) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+  };
+
+  // ---------- scoring ----------
+  const S = () => cache.settings || DEFAULT_SETTINGS;
+  function scoreOf(e) {
+    if (e.status !== 'logged') return null;
+    const w = S().weights;
+    return w.sleep * e.sleep + w.stress * (11 - e.stress) + w.body * e.body + w.motivation * e.motivation;
+  }
+  function allEntries() {
+    const map = new Map();
+    for (const e of cache.entries) map.set(e.date, { ...e, pending: false });
+    for (const e of outbox) if (!map.has(e.date)) map.set(e.date, { ...e, score: scoreOf(e), pending: true });
+    return [...map.values()].sort((a, b) => a.date < b.date ? -1 : 1);
+  }
+  function rolling(entries, endIso, days) {
+    const start = addDays(endIso, -days); // exclusive
+    const xs = entries.filter(e => e.status === 'logged' && e.date > start && e.date <= endIso && e.score != null);
+    if (!xs.length) return { avg: null, n: 0 };
+    return { avg: xs.reduce((s, e) => s + e.score, 0) / xs.length, n: xs.length };
+  }
+  function bandOf(v) {
+    if (v == null) return { cls: 'none', label: 'No data yet' };
+    const r = Math.round(v * 10) / 10; // judge the number as shown (1 decimal)
+    if (r >= S().green) return { cls: 'green', label: 'Ready to train hard' };
+    if (r <= S().redMax) return { cls: 'red', label: 'Rest' };
+    return { cls: 'amber', label: 'Train easier' };
+  }
+  function pendingDays() {
+    const es = allEntries(), today = todayISO();
+    if (!es.length) return [today];
+    const days = [];
+    for (let d = addDays(es[es.length - 1].date, 1); d <= today; d = addDays(d, 1)) days.push(d);
+    return days;
+  }
+
+  // ---------- UI helpers ----------
+  const $ = id => document.getElementById(id);
+  const f1 = v => v == null ? '–' : v.toFixed(1);
+  let toastT;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+  function setSync(state, text) { $('syncDot').className = 'dot ' + state; $('syncText').textContent = text; }
+
+  // ---------- render ----------
+  function buildQuestions() {
+    const w = S().weights;
+    $('questions').innerHTML = QUESTIONS.map(q => `
+      <div class="q">
+        <div class="q-top"><span class="q-title">${q.title}</span><span class="q-weight">${Math.round(w[q.key] * 100)}%</span></div>
+        <div class="q-hint">${q.hint}</div>
+        <div class="scale" data-key="${q.key}">${Array.from({ length: 10 }, (_, i) => `<button type="button" data-v="${i + 1}">${i + 1}</button>`).join('')}</div>
+        <div class="scale-ends"><span>1 = ${q.lo}</span><span>10 = ${q.hi}</span></div>
+      </div>`).join('');
+    document.querySelectorAll('.scale').forEach(el => el.addEventListener('click', ev => {
+      const b = ev.target.closest('button'); if (!b) return;
+      draft[el.dataset.key] = Number(b.dataset.v);
+      el.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+      updateLive();
+    }));
+    // keep any ratings already tapped (this runs again after each sync)
+    for (const [k, v] of Object.entries(draft))
+      document.querySelectorAll(`.scale[data-key="${k}"] button`).forEach(b => b.classList.toggle('sel', Number(b.dataset.v) === v));
+    updateLive();
+  }
+  function updateLive() {
+    const complete = QUESTIONS.every(q => draft[q.key]);
+    $('btnSave').disabled = !complete;
+    $('liveScore').textContent = complete ? f1(scoreOf({ status: 'logged', ...draft })) : '–';
+  }
+  function resetDraft() {
+    draft = {};
+    document.querySelectorAll('.scale button').forEach(b => b.classList.remove('sel'));
+    $('note').value = '';
+    updateLive();
+  }
+
+  function render() {
+    const es = allEntries(), today = todayISO(), pend = pendingDays();
+
+    // check-in
+    if (pend.length) {
+      const d = pend[0];
+      $('checkin').classList.remove('hidden'); $('doneCard').classList.add('hidden');
+      $('ciLabel').textContent = d === today ? 'Today’s check-in' : 'Catch up';
+      $('ciDate').textContent = fmtDay(d, true);
+      $('ciCount').textContent = pend.length > 1 ? `${pend.length} days to log` : '';
+      $('btnMissed').classList.toggle('hidden', d === today);
+      $('checkin').dataset.date = d;
+    } else {
+      $('checkin').classList.add('hidden'); $('doneCard').classList.remove('hidden');
+      const t = es.find(e => e.date === today);
+      $('doneText').textContent = t && t.score != null ? `Day score ${f1(t.score)}. See you tomorrow.` : 'See you tomorrow.';
+    }
+
+    // averages
+    const r2 = rolling(es, today, 2), r7 = rolling(es, today, 7), r30 = rolling(es, today, 30);
+    $('avg2').textContent = f1(r2.avg);
+    const b = bandOf(r2.avg); $('band').className = 'band ' + b.cls; $('band').textContent = b.label;
+    $('avg2n').textContent = r2.n ? `${r2.n} of 2 days logged` : 'Log a day to see your readiness';
+    const pip = v => { const c = bandOf(v).cls; return c === 'none' ? '' : `<span class="pip" style="background:var(--${c})"></span>`; };
+    $('avg7').innerHTML = f1(r7.avg) + pip(r7.avg); $('avg7n').textContent = `7-day average · ${r7.n} days`;
+    $('avg30').innerHTML = f1(r30.avg) + pip(r30.avg); $('avg30n').textContent = `30-day average · ${r30.n} days`;
+
+    renderChart(es, today);
+
+    // history
+    const recent = es.slice(-14).reverse();
+    $('hist').innerHTML = recent.length ? recent.map(e => `
+      <li>
+        <div>
+          <div class="d">${fmtDay(e.date)} ${e.pending ? '<span class="tag pending-tag">not synced</span>' : ''}</div>
+          <div class="parts">${e.status === 'logged'
+            ? `Sleep ${e.sleep} · Stress ${e.stress} · Body ${e.body} · Motivation ${e.motivation}`
+            : 'Missed'}${e.note ? ' · ' + escapeHtml(e.note) : ''}</div>
+        </div>
+        ${e.status === 'logged' ? `<div class="s" style="color:var(--${bandOf(e.score).cls === 'none' ? 'text' : bandOf(e.score).cls})">${f1(e.score)}</div>` : '<span class="tag">missed</span>'}
+      </li>`).join('') : '<li class="muted small">No entries yet.</li>';
+  }
+
+  function renderChart(es, today) {
+    const W = 320, H = 130, top = 6, bottom = 18, n = 30;
+    const y = v => top + (H - top - bottom) * (1 - (v - 1) / 9);
+    const byDate = new Map(es.map(e => [e.date, e]));
+    const bw = W / n;
+    let bars = '', pts = [], labels = '';
+    for (let i = 0; i < n; i++) {
+      const d = addDays(today, i - (n - 1)), e = byDate.get(d), x = i * bw;
+      if (e && e.status === 'logged' && e.score != null) {
+        const c = bandOf(e.score).cls;
+        bars += `<rect x="${x + 1.5}" y="${y(e.score)}" width="${bw - 3}" height="${H - bottom - y(e.score)}" rx="2" fill="var(--${c})" opacity="${e.pending ? .5 : .85}"/>`;
+      } else if (e && e.status === 'missed') {
+        bars += `<text x="${x + bw / 2}" y="${H - bottom - 3}" font-size="8" text-anchor="middle" fill="var(--muted)">×</text>`;
+      }
+      const r = rolling(es, d, 7);
+      if (r.avg != null) pts.push(`${x + bw / 2},${y(r.avg)}`);
+      if (i % 7 === 2 || i === n - 1) labels += `<text x="${i === n - 1 ? W - 1 : x + bw / 2}" y="${H - 4}" font-size="8" text-anchor="${i === n - 1 ? 'end' : 'middle'}" fill="var(--muted)">${i === n - 1 ? 'today' : fmtDay(d).replace(/^\w+ /, '')}</text>`;
+    }
+    const g = S().green, a = S().redMax;
+    const guide = (v, c) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--${c})" stroke-dasharray="3 3" stroke-width="1" opacity=".7"/>`;
+    $('chart').innerHTML = guide(g, 'green') + guide(a, 'red') + bars +
+      (pts.length > 1 ? `<polyline points="${pts.join(' ')}" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linejoin="round"/>` : '') + labels;
+  }
+
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- network ----------
+  async function api(method, payload) {
+    if (method === 'GET') {
+      const res = await fetch(`${cfg.url}?token=${encodeURIComponent(cfg.token)}&t=${Date.now()}`, { redirect: 'follow' });
+      return res.json();
+    }
+    const res = await fetch(cfg.url, {
+      method: 'POST', redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids a CORS preflight
+      body: JSON.stringify({ token: cfg.token, ...payload }),
+    });
+    return res.json();
+  }
+  function applyState(data) {
+    cache = { entries: data.entries || [], settings: data.settings || DEFAULT_SETTINGS };
+    save(K.cache, cache);
+    // Drop queued days the sheet already has, or that can no longer be added after its last day.
+    const last = cache.entries.length ? cache.entries[cache.entries.length - 1].date : '';
+    outbox = outbox.filter(e => e.date > last);
+    save(K.outbox, outbox);
+  }
+  async function sync() {
+    if (!cfg || syncing) return;
+    syncing = true; setSync('busy', 'Syncing');
+    try {
+      let data;
+      if (outbox.length) {
+        data = await api('POST', { action: 'log', entries: outbox });
+        if (!data.ok) {
+          // A rejected entry: refresh from the sheet so the app shows what the sheet holds.
+          const fresh = await api('GET');
+          if (fresh.ok) applyState(fresh);
+          throw new Error(data.error);
+        }
+      } else {
+        data = await api('GET');
+        if (!data.ok) throw new Error(data.error);
+      }
+      applyState(data);
+      setSync('ok', 'Synced');
+      buildQuestions();
+    } catch (err) {
+      if (err instanceof TypeError || !navigator.onLine) setSync('off', outbox.length ? `Offline · ${outbox.length} waiting` : 'Offline');
+      else { setSync('err', 'Sync error'); toast(err.message); }
+    } finally {
+      syncing = false; render();
+    }
+  }
+
+  function addEntry(entry) {
+    outbox.push(entry); save(K.outbox, outbox);
+    resetDraft(); render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    sync();
+  }
+
+  // ---------- events ----------
+  $('btnSave').addEventListener('click', () => {
+    const date = $('checkin').dataset.date;
+    addEntry({ date, status: 'logged', ...draft, note: $('note').value.trim() });
+    toast('Saved ' + fmtDay(date));
+  });
+  $('btnMissed').addEventListener('click', () => {
+    const date = $('checkin').dataset.date;
+    if (!confirmMissed(date)) return;
+    addEntry({ date, status: 'missed', note: $('note').value.trim() });
+    toast(fmtDay(date) + ' marked as missed');
+  });
+  // Two-tap confirm without a browser dialog.
+  let missArm = null;
+  function confirmMissed(date) {
+    if (missArm === date) { missArm = null; $('btnMissed').textContent = 'I can’t remember this day: mark as missed'; return true; }
+    missArm = date; $('btnMissed').textContent = 'Tap again to confirm: mark as missed';
+    setTimeout(() => { if (missArm === date) { missArm = null; $('btnMissed').textContent = 'I can’t remember this day: mark as missed'; } }, 4000);
+    return false;
+  }
+
+  function showSetup(cancelable) {
+    $('setup').classList.remove('hidden'); $('app').classList.add('hidden');
+    $('btnCancelSetup').classList.toggle('hidden', !cancelable);
+    $('inUrl').value = cfg ? cfg.url : ''; $('inToken').value = cfg ? cfg.token : '';
+    $('setupErr').classList.add('hidden');
+  }
+  function showApp() { $('setup').classList.add('hidden'); $('app').classList.remove('hidden'); }
+
+  $('btnSettings').addEventListener('click', () => showSetup(!!cfg));
+  $('btnCancelSetup').addEventListener('click', showApp);
+  $('btnConnect').addEventListener('click', async () => {
+    const url = $('inUrl').value.trim(), token = $('inToken').value.trim();
+    const err = m => { $('setupErr').textContent = m; $('setupErr').classList.remove('hidden'); };
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url)) return err('The URL should start with https://script.google.com/ and end with /exec.');
+    if (!token) return err('Paste the token too.');
+    $('btnConnect').disabled = true; $('btnConnect').textContent = 'Connecting…';
+    const prev = cfg; cfg = { url, token };
+    try {
+      const data = await api('GET');
+      if (!data.ok) throw new Error(data.error);
+      save(K.cfg, cfg); applyState(data); buildQuestions(); showApp(); setSync('ok', 'Synced'); render(); sync();
+    } catch (e) {
+      cfg = prev; err('Could not connect: ' + (e.message || e));
+    } finally {
+      $('btnConnect').disabled = false; $('btnConnect').textContent = 'Connect';
+    }
+  });
+
+  window.addEventListener('online', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); sync(); } });
+
+  // ---------- start ----------
+  buildQuestions();
+  if (!cfg) showSetup(false); else { showApp(); render(); sync(); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
