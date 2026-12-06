@@ -106,6 +106,12 @@
   input[type=date], input[type=number] { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%; }
   input[type=date] { color-scheme: dark; }
   .secondary { width: 100%; background: var(--card2); font-weight: 700; padding: 14px; border-radius: 12px; margin-top: 10px; }
+  .spike { margin-top: 12px; border-radius: 12px; padding: 10px 12px; font-size: 14px; background: var(--card2); }
+  .spike b { font-variant-numeric: tabular-nums; }
+  .spike.warn { background: rgba(224,96,90,.16); color: #ffc2bd; }
+  .spike.watch { background: rgba(232,165,58,.14); color: #ffd9a0; }
+  .spike .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .spike.warn .sub, .spike.watch .sub { color: inherit; opacity: .85; }
   /* history chart */
   :root { --s1: #338ced; --s2: #e76624; --grid: #2c3441; }
   #histCard { position: relative; }
@@ -199,6 +205,7 @@
         <div class="tile"><div class="v" id="load7">–</div><div class="l" id="load7n">7-day load</div></div>
         <div class="tile"><div class="v" id="load30">–</div><div class="l" id="load30n">28-day weekly average</div></div>
       </div>
+      <div class="spike" id="spikeBox"></div>
       <button class="secondary" id="btnTrain">+ Log training session</button>
       <div id="trainForm" class="hidden">
         <label for="tDate">Date</label>
@@ -219,6 +226,20 @@
         <button class="ghost" id="btnTrainCancel">Cancel</button>
       </div>
       <ul class="hist" id="tHist" style="margin-top:10px"></ul>
+    </section>
+
+    <!-- Injuries -->
+    <section class="card" id="injCard">
+      <h2>Injuries</h2>
+      <button class="secondary" id="btnInj" style="margin-top:0">+ Log injury</button>
+      <div id="injForm" class="hidden">
+        <label for="iDate">Date</label>
+        <input type="date" id="iDate">
+        <textarea id="iNote" placeholder="What happened? e.g. left ring finger A2 pulley" rows="2"></textarea>
+        <button class="primary" id="btnInjSave">Save injury</button>
+        <button class="ghost" id="btnInjCancel">Cancel</button>
+      </div>
+      <ul class="hist" id="iHist" style="margin-top:10px"></ul>
     </section>
 
     <!-- History chart -->
@@ -255,16 +276,19 @@
 <script>
 (() => {
   // ---------- storage ----------
-  const K = { cfg: 'rc.cfg', cache: 'rc.cache', outbox: 'rc.outbox', train: 'rc.train' };
+  const K = { cfg: 'rc.cfg', cache: 'rc.cache', outbox: 'rc.outbox', train: 'rc.train', inj: 'rc.inj' };
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-  const DEFAULT_SETTINGS = { weights: { sleep: .4, stress: .2, body: .2, motivation: .2 }, green: 7.5, redMax: 6 };
+  const DEFAULT_SETTINGS = { weights: { sleep: .4, stress: .2, body: .2, motivation: .2 }, green: 7.5, redMax: 6, spikeRatio: 1.7, spikeBase: 15, riskWeeks: 6 };
   let cfg = load(K.cfg, null);
   let cache = load(K.cache, { entries: [], settings: DEFAULT_SETTINGS });
   let outbox = load(K.outbox, []);
   let trainBox = load(K.train, []);
+  let injBox = load(K.inj, []);
   if (!cache.sessions) cache.sessions = [];
+  if (!cache.injuries) cache.injuries = [];
+  if (!cache.history) cache.history = [];
   let syncing = false;
 
   const QUESTIONS = [
@@ -285,7 +309,7 @@
   };
 
   // ---------- scoring ----------
-  const S = () => cache.settings || DEFAULT_SETTINGS;
+  const S = () => ({ ...DEFAULT_SETTINGS, ...(cache.settings || {}) });
   function scoreOf(e) {
     if (e.status !== 'logged') return null;
     const w = S().weights;
@@ -413,7 +437,8 @@
     const today = todayISO();
     if (hState.range === 'custom' && hState.from && hState.to && hState.from <= hState.to) return [hState.from, hState.to];
     if (hState.range === 'all') {
-      const firsts = [allEntries()[0], allSessions()[0]].filter(Boolean).map(x => x.date).sort();
+      const firsts = [allEntries()[0], allSessions()[0], allInjuries()[0]].filter(Boolean).map(x => x.date)
+        .concat((cache.history || []).slice(0, 1).map(x => addDays(x.sunday, -6))).sort();
       return [firsts.length ? (firsts[0] < today ? firsts[0] : addDays(today, -6)) : addDays(today, -29), today];
     }
     const back = { '1m': 30, '3m': 91, '6m': 182, '1y': 365 }[hState.range] || 365;
@@ -460,6 +485,8 @@
       from, to, days,
       // nothing is drawn before your first session / first check-in
       acute: days.map(d => firstLoad && d >= firstLoad ? acuteLoad(d, loads) : null),
+      spike: days.map(d => { const sp = spikeAt(d, loads); return sp ? sp : null; }),
+      injuries: allInjuries().filter(x => x.date >= from && x.date <= to),
       chronic: days.map(d => firstLoad && d >= firstLoad ? chronicLoad(d, loads) : null),
       rec7: days.map(d => rolling(es, d, 7).avg),
       rec30: days.map(d => rolling(es, d, 30).avg),
@@ -509,16 +536,46 @@
         : new Date(yy, mm - 1, dd).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
       g += `<text x="${xi}" y="${H - 5}" font-size="10" text-anchor="middle" fill="var(--muted)">${label}</text>`;
     });
-    const curve = (vals, y, color, dashed) => {
+    // In the weekly-history period only Sundays carry real values, so draw one point per week there.
+    const histEnd = historyInfo().end;
+    const weeklyOnly = i => D.days[i] <= histEnd && new Date(D.days[i] + 'T12:00:00').getDay() !== 0;
+    const curve = (vals, y, color, dashed, weekly) => {
       let s = '', seg = [];
       const flush = () => { if (seg.length > 1) s += `<path d="${smoothPath(seg)}" fill="none" stroke="var(${color})" stroke-width="2.5" stroke-linecap="round"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`; seg = []; };
-      vals.forEach((v, i) => { if (v == null) flush(); else seg.push([x(i), y(v)]); });
+      vals.forEach((v, i) => { if (weekly && weeklyOnly(i)) return; if (v == null) flush(); else seg.push([x(i), y(v)]); });
       flush();
       return s;
     };
     // recovery underneath, training on top
     if (rec) g += curve(D.rec30, yR, '--s2', true) + curve(D.rec7, yR, '--s2', false);
-    g += curve(D.chronic, yL, '--s1', true) + curve(D.acute, yL, '--s1', false);
+    g += curve(D.chronic, yL, '--s1', true, true) + curve(D.acute, yL, '--s1', false, true);
+    // spike strip along the bottom: solid = spike, faint = the risk window after it
+    const st = S(), win = st.riskWeeks * 7;
+    let lastSpikeIdx = -1e9;
+    // a spike just before the range still opens a risk window inside it
+    for (let k = 1; k <= win; k++) { const sp = spikeAt(addDays(D.from, -k)); if (sp && sp.spike) { lastSpikeIdx = -k; break; } }
+    const bw = iw / Math.max(1, n - 1);
+    const levels = [];
+    for (let i = 0; i < n; i++) {
+      const sp = D.spike[i];
+      if (sp && sp.spike) lastSpikeIdx = i;
+      levels.push(sp && sp.spike ? .9 : (i - lastSpikeIdx <= win ? .28 : 0));
+    }
+    // one rectangle per run of equal level
+    for (let i = 0; i < n;) {
+      let j = i; while (j + 1 < n && levels[j + 1] === levels[i]) j++;
+      if (levels[i]) {
+        const x0 = Math.max(P.l, x(i) - bw / 2), x1 = Math.min(W - P.r, x(j) + bw / 2);
+        g += `<rect x="${x0.toFixed(1)}" y="${H - P.b - 5}" width="${Math.max(1.5, x1 - x0).toFixed(1)}" height="5" fill="var(--red)" opacity="${levels[i]}"/>`;
+      }
+      i = j + 1;
+    }
+    // injuries: red vertical lines
+    for (const inj of D.injuries) {
+      const i = D.days.indexOf(inj.date); if (i < 0) continue;
+      g += `<line x1="${x(i)}" x2="${x(i)}" y1="${P.t}" y2="${H - P.b}" stroke="var(--red)" stroke-width="2"/>`;
+      over += `<text x="${x(i) + 3}" y="${P.t + 9}" font-size="9" fill="var(--red)" stroke="var(--card)" stroke-width="3" paint-order="stroke">injury</text>`;
+    }
     g += over;
     g += `<line class="xh" x1="0" x2="0" y1="${P.t}" y2="${H - P.b}" stroke="var(--text)" stroke-width="1" opacity="0"/>`;
     g += ['s1', 's1', 's2', 's2'].map((c, k) => `<circle class="xd" data-k="${k}" r="5" fill="var(--${c})" stroke="var(--text)" stroke-width="1.5" opacity="0"/>`).join('');
@@ -538,6 +595,8 @@
     $('hAxisR').classList.toggle('hidden', !hState.rec);
     $('hLegend').innerHTML =
       `<span>${LEGEND.short('--s1')}7-day load</span><span>${LEGEND.long('--s1')}28-day weekly avg</span>` +
+      `<span><svg width="10" height="12"><line x1="5" y1="0" x2="5" y2="12" stroke="var(--red)" stroke-width="2"/></svg>Injury</span>` +
+      `<span><svg width="22" height="8"><rect x="0" y="2" width="8" height="5" fill="var(--red)" opacity=".9"/><rect x="9" y="2" width="13" height="5" fill="var(--red)" opacity=".28"/></svg>Spike, then risk window</span>` +
       (hState.rec ? `<span>${LEGEND.short('--s2')}Recovery 7-day avg</span><span>${LEGEND.long('--s2')}Recovery 30-day avg</span>` : '');
     drawHistory();
     const fy = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
@@ -577,6 +636,9 @@
     add('t-sec', 'Training load (RPE × h)');
     row('var(--s1)', fmtLoad(hData.acute[i]), '7-day load');
     row('var(--s1)', fmtLoad(hData.chronic[i]), '28-day weekly avg', true);
+    const sp = hData.spike[i];
+    if (sp && sp.ratio != null) add('t-row', `${sp.ratio.toFixed(2)}× usual week${sp.spike ? ' · SPIKE' : ''}`);
+    for (const inj of hData.injuries.filter(x => x.date === hData.days[i])) add('t-row', 'Injury' + (inj.note ? ': ' + inj.note : ''));
     if (hState.rec) {
       add('t-sec', 'Recovery (1–10)');
       row('var(--s2)', hData.rec7[i] == null ? '–' : hData.rec7[i].toFixed(1), '7-day avg');
@@ -632,22 +694,47 @@
     return { load: xs.reduce((s, x) => s + x.load, 0), n: xs.length, min: xs.reduce((s, x) => s + x.minutes, 0) };
   }
   // Training load per day (sessions on the same day added together).
+  // Weekly history from RPE.xlsx: each week's load sits on its Sunday, so any 7-day window holds exactly one
+  // week and any 28-day window exactly four. App sessions count only after the last history week.
+  let hCache = null;
+  function historyInfo() {
+    if (hCache) return hCache;
+    const h = cache.history || [];
+    hCache = { end: h.length ? h[h.length - 1].sunday : '', missing: h.filter(x => x.load == null).map(x => x.sunday) };
+    return hCache;
+  }
   function dailyLoads() {
-    const m = new Map();
-    for (const x of allSessions()) m.set(x.date, (m.get(x.date) || 0) + x.load);
+    const m = new Map(), hi = historyInfo();
+    for (const x of cache.history || []) if (x.load != null) m.set(x.sunday, x.load);
+    for (const x of allSessions()) if (x.date > hi.end) m.set(x.date, (m.get(x.date) || 0) + x.load);
     return m;
   }
-  // Total load in (end - days, end]. Days without training count as 0.
+  // Total load in (end - days, end]. Days without training count as 0. Unknown history weeks make it unknown.
   function loadSum(endIso, days, loads) {
     loads = loads || dailyLoads();
     const start = addDays(endIso, -days);
     let sum = 0, n = 0;
     for (const [d, v] of loads) if (d > start && d <= endIso) { sum += v; n++; }
-    return { sum, n };
+    const missing = historyInfo().missing.some(d => d > start && d <= endIso);
+    return { sum, n, missing };
   }
   // 7-day load = total of the last 7 days. 28-day load = total of the last 28 days / 4 (your average week).
-  const acuteLoad = (d, loads) => loadSum(d, 7, loads).sum;
-  const chronicLoad = (d, loads) => loadSum(d, 28, loads).sum / 4;
+  const acuteLoad = (d, loads) => { const r = loadSum(d, 7, loads); return r.missing ? null : r.sum; };
+  const chronicLoad = (d, loads) => { const r = loadSum(d, 28, loads); return r.missing ? null : r.sum / 4; };
+  // Spike: last 7 days vs. the average week of the 4 weeks before them (fitted to your injury history).
+  function spikeAt(d, loads) {
+    const a = loadSum(d, 7, loads), b = loadSum(addDays(d, -7), 28, loads);
+    if (a.missing || b.missing) return null;
+    const base = b.sum / 4, ratio = base > 0 ? a.sum / base : null;
+    return { acute: a.sum, base, ratio, spike: ratio != null && ratio >= S().spikeRatio && base >= S().spikeBase };
+  }
+  function lastSpike(today, loads) {
+    for (let k = 0; k <= S().riskWeeks * 7; k++) {
+      const d = addDays(today, -k), sp = spikeAt(d, loads);
+      if (sp && sp.spike) return { date: d, daysAgo: k, ...sp };
+    }
+    return null;
+  }
   const fmtH = m => (Math.round(m / 60 * 100) / 100).toString();
   function rpeText(v) {
     if (!v) return '';
@@ -683,12 +770,59 @@
     $('trainForm').classList.toggle('hidden', !open); $('btnTrain').classList.toggle('hidden', open);
     if (open) { tDraft = {}; $('tDate').value = todayISO(); $('tDate').max = todayISO(); $('tMin').value = ''; $('tNote').value = ''; updateTrain(); }
   }
+  function renderSpike(today, loads) {
+    const box = $('spikeBox'), now = spikeAt(today, loads), last = lastSpike(today, loads), st = S();
+    box.className = 'spike'; box.textContent = '';
+    const line = (cls, text) => { const el = document.createElement('div'); if (cls) el.className = cls; el.textContent = text; box.appendChild(el); };
+    if (!now || now.ratio == null) { line('', 'Spike check needs 5 weeks of training data.'); return; }
+    const r = now.ratio.toFixed(2);
+    if (now.spike) {
+      box.classList.add('warn');
+      line('', `Spike: your last 7 days are ${r}× your usual week.`);
+      line('sub', `Each of your 3 past injuries came 4–6 weeks after a spike like this. Plan a lighter week.`);
+    } else if (last) {
+      box.classList.add('warn');
+      const w = Math.floor(last.daysAgo / 7);
+      line('', `Risk window: spike ${w ? w + ' week' + (w > 1 ? 's' : '') : last.daysAgo + ' days'} ago (${last.ratio.toFixed(2)}×).`);
+      line('sub', `Your past injuries came 4–6 weeks after a spike. Avoid stacking more hard weeks until ${fmtDay(addDays(last.date, st.riskWeeks * 7))}. Now: ${r}× your usual week.`);
+    } else if (now.ratio >= st.spikeRatio) {
+      box.classList.add('watch');
+      line('', `Big jump: last 7 days are ${r}× your usual week.`);
+      line('sub', `Your usual week is only ${fmtLoad(now.base)}, below ${st.spikeBase}, so this doesn't count as a spike. Jumps back after a break never came before an injury in your history, but build up gradually.`);
+    } else if (now.ratio >= 1.3) {
+      box.classList.add('watch');
+      line('', `Building: last 7 days are ${r}× your usual week.`);
+      line('sub', `A spike is ${st.spikeRatio}× or more (when your usual week is at least ${st.spikeBase}).`);
+    } else {
+      line('', `Steady: last 7 days are ${r}× your usual week.`);
+      line('sub', `A spike is ${st.spikeRatio}× or more (when your usual week is at least ${st.spikeBase}).`);
+    }
+  }
+  function renderInjuries() {
+    const ids = new Set(cache.injuries.map(x => x.id));
+    const all = cache.injuries.map(x => ({ ...x, pending: false })).concat(injBox.filter(x => !ids.has(x.id)).map(x => ({ ...x, pending: true })))
+      .sort((a, b) => a.date < b.date ? 1 : -1);
+    $('iHist').textContent = '';
+    for (const x of all) {
+      const li = document.createElement('li');
+      const div = document.createElement('div');
+      const d = document.createElement('div'); d.className = 'd'; d.textContent = fmtDay(x.date) + ' ' + x.date.slice(0, 4) + (x.pending ? ' (not synced)' : '');
+      const p = document.createElement('div'); p.className = 'parts'; p.textContent = x.note || '';
+      div.appendChild(d); div.appendChild(p); li.appendChild(div); $('iHist').appendChild(li);
+    }
+  }
+  function allInjuries() {
+    const ids = new Set(cache.injuries.map(x => x.id));
+    return cache.injuries.concat(injBox.filter(x => !ids.has(x.id)));
+  }
   function renderTraining(today) {
     const loads = dailyLoads(), a7 = loadSum(today, 7, loads), a28 = loadSum(today, 28, loads);
+    renderSpike(today, loads);
+    renderInjuries();
     $('load7').textContent = fmtLoad(a7.sum);
-    $('load7n').textContent = `7-day load · ${a7.n} training day${a7.n === 1 ? '' : 's'}`;
+    $('load7n').textContent = '7-day load';
     $('load30').textContent = fmtLoad(a28.sum / 4);
-    $('load30n').textContent = `28-day weekly average · ${a28.n} training day${a28.n === 1 ? '' : 's'}`;
+    $('load30n').textContent = '28-day weekly average';
     const recent = allSessions().slice(-5).reverse();
     $('tHist').innerHTML = recent.map(x => `
       <li>
@@ -714,7 +848,8 @@
     return res.json();
   }
   function applyState(data) {
-    cache = { entries: data.entries || [], sessions: data.sessions || [], settings: data.settings || DEFAULT_SETTINGS };
+    cache = { entries: data.entries || [], sessions: data.sessions || [], injuries: data.injuries || [], history: data.history || [], settings: data.settings || DEFAULT_SETTINGS };
+    hCache = null;
     save(K.cache, cache);
     // Drop queued days the sheet already has, or that can no longer be added after its last day.
     const last = cache.entries.length ? cache.entries[cache.entries.length - 1].date : '';
@@ -723,14 +858,17 @@
     const ids = new Set(cache.sessions.map(x => x.id));
     trainBox = trainBox.filter(x => !ids.has(x.id));
     save(K.train, trainBox);
+    const iids = new Set(cache.injuries.map(x => x.id));
+    injBox = injBox.filter(x => !iids.has(x.id));
+    save(K.inj, injBox);
   }
   async function sync() {
     if (!cfg || syncing) return;
     syncing = true; setSync('busy', 'Syncing');
     try {
       let data;
-      if (outbox.length || trainBox.length) {
-        data = await api('POST', { action: 'sync', entries: outbox, sessions: trainBox });
+      if (outbox.length || trainBox.length || injBox.length) {
+        data = await api('POST', { action: 'sync', entries: outbox, sessions: trainBox, injuries: injBox });
         if (!data.ok) {
           // A rejected entry: refresh from the sheet so the app shows what the sheet holds.
           const fresh = await api('GET');
@@ -745,7 +883,7 @@
       setSync('ok', 'Synced');
       buildQuestions();
     } catch (err) {
-      if (err instanceof TypeError || !navigator.onLine) setSync('off', (outbox.length + trainBox.length) ? `Offline · ${outbox.length + trainBox.length} waiting` : 'Offline');
+      if (err instanceof TypeError || !navigator.onLine) setSync('off', (outbox.length + trainBox.length + injBox.length) ? `Offline · ${outbox.length + trainBox.length + injBox.length} waiting` : 'Offline');
       else { setSync('err', 'Sync error'); toast(err.message); }
     } finally {
       syncing = false; render();
@@ -820,6 +958,20 @@
     trainBox.push(sess); save(K.train, trainBox);
     openTrain(false); render(); sync();
     toast(`Session saved: load ${fmtLoad(sess.rpe * sess.minutes / 60)}`);
+  });
+
+  function openInj(open) {
+    $('injForm').classList.toggle('hidden', !open); $('btnInj').classList.toggle('hidden', open);
+    if (open) { $('iDate').value = todayISO(); $('iDate').max = todayISO(); $('iNote').value = ''; }
+  }
+  $('btnInj').addEventListener('click', () => openInj(true));
+  $('btnInjCancel').addEventListener('click', () => openInj(false));
+  $('btnInjSave').addEventListener('click', () => {
+    const date = $('iDate').value;
+    if (!date || date > todayISO()) { toast('Pick a date up to today'); return; }
+    const id = 'inj' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + Math.random().toString(36).slice(2)).replace(/-/g, '');
+    injBox.push({ id, date, note: $('iNote').value.trim() }); save(K.inj, injBox);
+    openInj(false); render(); sync(); toast('Injury logged');
   });
 
   // ---------- start ----------
