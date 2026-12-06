@@ -106,6 +106,10 @@
   input[type=date], input[type=number] { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; width: 100%; }
   input[type=date] { color-scheme: dark; }
   .secondary { width: 100%; background: var(--card2); font-weight: 700; padding: 14px; border-radius: 12px; margin-top: 10px; }
+  .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .extras button { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-weight: 600; }
+  .extras button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #0d1420; }
+  .extras button[aria-pressed="true"]::before { content: "✓ "; }
   .spike { margin-top: 12px; border-radius: 12px; padding: 10px 12px; font-size: 14px; background: var(--card2); }
   .spike b { font-variant-numeric: tabular-nums; }
   .spike.warn { background: rgba(224,96,90,.16); color: #ffc2bd; }
@@ -220,6 +224,11 @@
         <label for="tMin">Duration (minutes)</label>
         <input type="number" id="tMin" inputmode="numeric" min="1" max="600" placeholder="e.g. 90">
         <div class="chips" id="tChips"></div>
+        <label>Also did</label>
+        <div class="extras">
+          <button type="button" id="tStretch" aria-pressed="false">Stretched</button>
+          <button type="button" id="tStrength" aria-pressed="false">Strength training</button>
+        </div>
         <textarea id="tNote" placeholder="Note (optional): what you did" rows="2"></textarea>
         <div class="live"><span class="muted">Session load</span><span class="v" id="tLoad">–</span></div>
         <button class="primary" id="btnTrainSave" disabled>Save session</button>
@@ -280,7 +289,7 @@
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-  const DEFAULT_SETTINGS = { weights: { sleep: .4, stress: .2, body: .2, motivation: .2 }, green: 7.5, redMax: 6, spikeRatio: 1.7, spikeBase: 15, riskWeeks: 6 };
+  const DEFAULT_SETTINGS = { weights: { sleep: .4, stress: .2, body: .2, motivation: .2 }, green: 7.5, redMax: 6, spikeRatio: 1.5, spikeBase: 15, riskWeeks: 6 };
   let cfg = load(K.cfg, null);
   let cache = load(K.cache, { entries: [], settings: DEFAULT_SETTINGS });
   let outbox = load(K.outbox, []);
@@ -768,7 +777,7 @@
   }
   function openTrain(open) {
     $('trainForm').classList.toggle('hidden', !open); $('btnTrain').classList.toggle('hidden', open);
-    if (open) { tDraft = {}; $('tDate').value = todayISO(); $('tDate').max = todayISO(); $('tMin').value = ''; $('tNote').value = ''; updateTrain(); }
+    if (open) { tDraft = {}; $('tDate').value = todayISO(); $('tDate').max = todayISO(); $('tMin').value = ''; $('tNote').value = ''; ['tStretch', 'tStrength'].forEach(id => $(id).setAttribute('aria-pressed', 'false')); updateTrain(); }
   }
   function renderSpike(today, loads) {
     const box = $('spikeBox'), now = spikeAt(today, loads), last = lastSpike(today, loads), st = S();
@@ -828,7 +837,7 @@
       <li>
         <div>
           <div class="d">${fmtDay(x.date)} ${x.pending ? '<span class="tag pending-tag">not synced</span>' : ''}</div>
-          <div class="parts">RPE ${x.rpe} · ${fmtH(x.minutes)} h${x.note ? ' · ' + escapeHtml(x.note) : ''}</div>
+          <div class="parts">RPE ${x.rpe} · ${fmtH(x.minutes)} h${x.stretched ? ' · Stretched' : ''}${x.strength ? ' · Strength' : ''}${x.note ? ' · ' + escapeHtml(x.note) : ''}</div>
         </div>
         <div class="s">${fmtLoad(x.load)}</div>
       </li>`).join('');
@@ -848,6 +857,7 @@
     return res.json();
   }
   function applyState(data) {
+    if (!('history' in data)) setTimeout(() => toast('Your Apps Script is an old version: in Apps Script, Deploy > Manage deployments > edit > New version'), 400);
     cache = { entries: data.entries || [], sessions: data.sessions || [], injuries: data.injuries || [], history: data.history || [], settings: data.settings || DEFAULT_SETTINGS };
     hCache = null;
     save(K.cache, cache);
@@ -951,10 +961,12 @@
 
   $('btnTrain').addEventListener('click', () => openTrain(true));
   $('btnTrainCancel').addEventListener('click', () => openTrain(false));
+  ['tStretch', 'tStrength'].forEach(id => $(id).addEventListener('click', () => $(id).setAttribute('aria-pressed', String($(id).getAttribute('aria-pressed') !== 'true'))));
   $('tDate').addEventListener('input', updateTrain);
   $('btnTrainSave').addEventListener('click', () => {
     const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)).replace(/-/g, '');
-    const sess = { id, date: $('tDate').value, rpe: tDraft.rpe, minutes: Math.round(Number($('tMin').value)), note: $('tNote').value.trim() };
+    const sess = { id, date: $('tDate').value, rpe: tDraft.rpe, minutes: Math.round(Number($('tMin').value)), note: $('tNote').value.trim(),
+      stretched: $('tStretch').getAttribute('aria-pressed') === 'true', strength: $('tStrength').getAttribute('aria-pressed') === 'true' };
     trainBox.push(sess); save(K.train, trainBox);
     openTrain(false); render(); sync();
     toast(`Session saved: load ${fmtLoad(sess.rpe * sess.minutes / 60)}`);
