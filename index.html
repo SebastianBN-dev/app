@@ -489,7 +489,7 @@
     for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
     const loads = dailyLoads();
     const es = allEntries();
-    const firstLoad = [...loads.keys()].sort()[0];
+    const firstLoad = historyInfo().first;
     return {
       from, to, days,
       // nothing is drawn before your first session / first check-in
@@ -546,18 +546,16 @@
       g += `<text x="${xi}" y="${H - 5}" font-size="10" text-anchor="middle" fill="var(--muted)">${label}</text>`;
     });
     // In the weekly-history period only Sundays carry real values, so draw one point per week there.
-    const histEnd = historyInfo().end;
-    const weeklyOnly = i => D.days[i] <= histEnd && new Date(D.days[i] + 'T12:00:00').getDay() !== 0;
     const curve = (vals, y, color, dashed, weekly) => {
       let s = '', seg = [];
       const flush = () => { if (seg.length > 1) s += `<path d="${smoothPath(seg)}" fill="none" stroke="var(${color})" stroke-width="2.5" stroke-linecap="round"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`; seg = []; };
-      vals.forEach((v, i) => { if (weekly && weeklyOnly(i)) return; if (v == null) flush(); else seg.push([x(i), y(v)]); });
+      vals.forEach((v, i) => { if (v == null) flush(); else seg.push([x(i), y(v)]); });
       flush();
       return s;
     };
     // recovery underneath, training on top
     if (rec) g += curve(D.rec30, yR, '--s2', true) + curve(D.rec7, yR, '--s2', false);
-    g += curve(D.chronic, yL, '--s1', true, true) + curve(D.acute, yL, '--s1', false, true);
+    g += curve(D.chronic, yL, '--s1', true) + curve(D.acute, yL, '--s1', false);
     // spike strip along the bottom: solid = spike, faint = the risk window after it
     const st = S(), win = st.riskWeeks * 7;
     let lastSpikeIdx = -1e9;
@@ -609,9 +607,13 @@
       (hState.rec ? `<span>${LEGEND.short('--s2')}Recovery 7-day avg</span><span>${LEGEND.long('--s2')}Recovery 30-day avg</span>` : '');
     drawHistory();
     const fy = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
-    const loadsAll = dailyLoads(), es = allEntries();
-    const nTrain = D.days.filter(d => loadsAll.has(d)).length, nRec = es.filter(e => e.status === 'logged' && e.date >= D.from && e.date <= D.to).length;
-    $('hNote').textContent = `${fy(D.from)} – ${fy(D.to)} · ${nTrain} training day${nTrain === 1 ? '' : 's'}` +
+    const es = allEntries(), hEnd = historyInfo().end;
+    const nWeeks = (cache.history || []).filter(w => w.load != null && w.sunday >= D.from && w.sunday <= D.to).length;
+    const nTrain = new Set(allSessions().filter(x => x.date > hEnd && x.date >= D.from && x.date <= D.to).map(x => x.date)).size;
+    const nRec = es.filter(e => e.status === 'logged' && e.date >= D.from && e.date <= D.to).length;
+    $('hNote').textContent = `${fy(D.from)} – ${fy(D.to)} · ` +
+      (nWeeks ? `${nWeeks} week${nWeeks === 1 ? '' : 's'} of history (spread evenly over each week) + ` : '') +
+      `${nTrain} logged training day${nTrain === 1 ? '' : 's'}` +
       (hState.rec ? ` · ${nRec} check-in${nRec === 1 ? '' : 's'}` : '') + '. Training: days without a session count as 0. Recovery: days without a check-in are left out.';
     hideTip();
   }
@@ -688,7 +690,7 @@
 
   // ---------- training ----------
   const ANCHORS = { 10: 'Testing and limit single moves', 9: 'Projecting', 7: 'Flash level', 5: 'Bouldering mileage (minimal pump)', 3: 'No pump at all' };
-  const DURATIONS = [45, 60, 90, 120, 150];
+  const DURATIONS = [45, 60, 75, 90, 120];
   let tDraft = {};
   function allSessions() {
     const ids = new Set(cache.sessions.map(x => x.id));
@@ -703,29 +705,41 @@
     return { load: xs.reduce((s, x) => s + x.load, 0), n: xs.length, min: xs.reduce((s, x) => s + x.minutes, 0) };
   }
   // Training load per day (sessions on the same day added together).
-  // Weekly history from RPE.xlsx: each week's load sits on its Sunday, so any 7-day window holds exactly one
-  // week and any 28-day window exactly four. App sessions count only after the last history week.
+  // Weekly history from RPE.xlsx is spread evenly over its 7 days (Mon-Sun), so a window that covers part of a
+  // week counts only that part. App sessions count only after the last history week.
+  // Totals use a running sum per day, so any window costs the same to look up.
   let hCache = null;
+  const dayNum = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
   function historyInfo() {
     if (hCache) return hCache;
     const h = cache.history || [];
-    hCache = { end: h.length ? h[h.length - 1].sunday : '', missing: h.filter(x => x.load == null).map(x => x.sunday) };
+    const end = h.length ? h[h.length - 1].sunday : '';
+    const add = new Map(), miss = new Set();
+    const put = (iso, v) => add.set(iso, (add.get(iso) || 0) + v);
+    for (const w of h) for (let k = 0; k < 7; k++) {
+      const d = addDays(w.sunday, -k);
+      if (w.load == null) miss.add(d); else put(d, w.load / 7);
+    }
+    for (const x of allSessions()) if (x.date > end) put(x.date, x.load);
+    const dates = [...add.keys(), ...miss].sort();
+    const base = dates.length ? dayNum(dates[0]) : dayNum(todayISO());
+    const last = Math.max(dayNum(todayISO()), dates.length ? dayNum(dates[dates.length - 1]) : 0);
+    const len = last - base + 1, cum = new Float64Array(len), cm = new Int32Array(len);
+    for (let i = 0; i < len; i++) {
+      const iso = new Date((base + i) * 864e5).toISOString().slice(0, 10);
+      cum[i] = (i ? cum[i - 1] : 0) + (add.get(iso) || 0);
+      cm[i] = (i ? cm[i - 1] : 0) + (miss.has(iso) ? 1 : 0);
+    }
+    const at = (arr, iso) => { const i = dayNum(iso) - base; return i < 0 ? 0 : arr[Math.min(i, len - 1)]; };
+    hCache = { end, add, first: dates.length ? dates[0] : '', sumTo: iso => at(cum, iso), missTo: iso => at(cm, iso) };
     return hCache;
   }
-  function dailyLoads() {
-    const m = new Map(), hi = historyInfo();
-    for (const x of cache.history || []) if (x.load != null) m.set(x.sunday, x.load);
-    for (const x of allSessions()) if (x.date > hi.end) m.set(x.date, (m.get(x.date) || 0) + x.load);
-    return m;
-  }
+  // Load per day (history spread over its days, sessions on the same day added together).
+  function dailyLoads() { return historyInfo().add; }
   // Total load in (end - days, end]. Days without training count as 0. Unknown history weeks make it unknown.
-  function loadSum(endIso, days, loads) {
-    loads = loads || dailyLoads();
-    const start = addDays(endIso, -days);
-    let sum = 0, n = 0;
-    for (const [d, v] of loads) if (d > start && d <= endIso) { sum += v; n++; }
-    const missing = historyInfo().missing.some(d => d > start && d <= endIso);
-    return { sum, n, missing };
+  function loadSum(endIso, days) {
+    const hi = historyInfo(), start = addDays(endIso, -days);
+    return { sum: hi.sumTo(endIso) - hi.sumTo(start), missing: hi.missTo(endIso) - hi.missTo(start) > 0 };
   }
   // 7-day load = total of the last 7 days. 28-day load = total of the last 28 days / 4 (your average week).
   const acuteLoad = (d, loads) => { const r = loadSum(d, 7, loads); return r.missing ? null : r.sum; };
@@ -744,7 +758,9 @@
     }
     return null;
   }
-  const fmtH = m => (Math.round(m / 60 * 100) / 100).toString();
+  // 75 -> '1¼', 90 -> '1½', 100 -> '1.67'
+  const fmtH = m => { const h = Math.round(m / 60 * 100) / 100, w = Math.floor(h), f = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[+(h - w).toFixed(2)];
+    return f ? (w ? w + f : f) : String(h); };
   function rpeText(v) {
     if (!v) return '';
     if (ANCHORS[v]) return `RPE ${v}: ${ANCHORS[v]}`;
@@ -757,7 +773,7 @@
     $('tRpe').innerHTML = Array.from({ length: 10 }, (_, i) => `<button type="button" data-v="${i + 1}">${i + 1}</button>`).join('');
     $('tAnchors').innerHTML = Object.keys(ANCHORS).map(Number).sort((a, b) => b - a)
       .map(k => `<li data-v="${k}"><b>${k}</b><span>${ANCHORS[k]}</span></li>`).join('');
-    $('tChips').innerHTML = DURATIONS.map(m => `<button type="button" data-m="${m}">${m >= 60 ? (m / 60).toString().replace('.5', '½') + ' h' : m + ' min'}</button>`).join('');
+    $('tChips').innerHTML = DURATIONS.map(m => `<button type="button" data-m="${m}">${m >= 60 ? fmtH(m) + ' h' : m + ' min'}</button>`).join('');
     $('tRpe').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) setRpe(Number(b.dataset.v)); });
     $('tAnchors').addEventListener('click', ev => { const li = ev.target.closest('li'); if (li) setRpe(Number(li.dataset.v)); });
     $('tChips').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { $('tMin').value = b.dataset.m; updateTrain(); } });
@@ -868,6 +884,7 @@
     const ids = new Set(cache.sessions.map(x => x.id));
     trainBox = trainBox.filter(x => !ids.has(x.id));
     save(K.train, trainBox);
+    hCache = null;
     const iids = new Set(cache.injuries.map(x => x.id));
     injBox = injBox.filter(x => !iids.has(x.id));
     save(K.inj, injBox);
@@ -967,7 +984,7 @@
     const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)).replace(/-/g, '');
     const sess = { id, date: $('tDate').value, rpe: tDraft.rpe, minutes: Math.round(Number($('tMin').value)), note: $('tNote').value.trim(),
       stretched: $('tStretch').getAttribute('aria-pressed') === 'true', strength: $('tStrength').getAttribute('aria-pressed') === 'true' };
-    trainBox.push(sess); save(K.train, trainBox);
+    trainBox.push(sess); save(K.train, trainBox); hCache = null;
     openTrain(false); render(); sync();
     toast(`Session saved: load ${fmtLoad(sess.rpe * sess.minutes / 60)}`);
   });
